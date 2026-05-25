@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Walkie-Talkie (HT) Standalone</title>
+    <!-- Tailwind CSS (Clean Retro Utility Style) via Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons Vector Rendering CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0d1117;
+        }
+        .retro-lcd {
+            font-family: 'JetBrains Mono', monospace;
+            background-color: #fca822; /* Amber orange physical backlight look */
+            color: #1a0f00;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-100 flex flex-col items-center justify-center p-4">
+
+    <main class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl relative overflow-hidden my-6">
+        <!-- Rugged Antenna -->
+        <div class="absolute top-0 left-10 w-6 h-12 bg-slate-950 border border-slate-800 rounded-t-lg -translate-y-10 shadow-inner"></div>
+        <!-- Volume/Power Rotary Dial Knob -->
+        <div class="absolute top-0 right-14 w-8 h-8 bg-slate-950 border border-slate-700 rounded-lg -translate-y-6 shadow-md flex items-center justify-center">
+            <div class="w-1 h-4 bg-red-600 rounded"></div>
+        </div>
+
+        <!-- Header Brand -->
+        <div class="flex items-center justify-between mb-4 mt-2 border-b border-slate-800 pb-3">
+            <div class="flex items-center gap-2">
+                <i data-lucide="radio" class="text-orange-500 animate-pulse"></i>
+                <h1 class="font-bold text-xl tracking-wider text-slate-100 font-['Space_Grotesk']">HT-X200 MANUAL</h1>
+            </div>
+            <span class="text-xs bg-slate-800 border border-slate-700 text-slate-400 px-2 py-1 rounded font-mono">V.1.0-STANDALONE</span>
+        </div>
+
+        <!-- Connection Form -->
+        <div id="setup-panel" class="space-y-4 py-4">
+            <p class="text-xs text-slate-400">Masukkan ID Saluran dan Username di bawah ini untuk tersambung ke pita frekuensi bersama teman Anda.</p>
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">ID Saluran (Room ID)</label>
+                <input type="text" id="roomId-input" value="saluran-utama" class="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-lg p-3 text-sm text-white focus:outline-none transition-all">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Nama Panggilan (Operator Name)</label>
+                <input type="text" id="username-input" class="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-lg p-3 text-sm text-white focus:outline-none transition-all">
+            </div>
+            <button onclick="connectChannel()" class="w-full bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-slate-950 hover:text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer">
+                <i data-lucide="wifi"></i>
+                Aktifkan Radio & Masuk Saluran
+            </button>
+        </div>
+
+        <!-- Interactive HT Body App -->
+        <div id="ht-panel" class="hidden space-y-5">
+            <!-- Simulated Physical Segment Indicator LCD Screen -->
+            <div class="retro-lcd rounded-xl p-4 shadow-inner border-2 border-slate-950 flex flex-col justify-between relative overflow-hidden h-36">
+                <!-- Glare Overlay -->
+                <div class="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/10 pointer-events-none"></div>
+                
+                <div class="flex justify-between items-start">
+                    <div class="flex flex-col">
+                        <span class="text-xs font-bold uppercase tracking-tight opacity-75">UHF DUPLEX HT</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs border border-orange-950 px-1 rounded font-bold" id="lcd-room-id">SALURAN-UTAMA</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 font-mono text-xs font-bold">
+                        <span id="lcd-status-text">STANDBY</span>
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    </div>
+                </div>
+
+                <!-- Frequency readout screen -->
+                <div class="my-2 flex justify-between items-baseline">
+                    <span class="text-3xl font-extrabold tracking-wider" id="lcd-frequency">433.500</span>
+                    <span class="text-xs font-extrabold uppercase opacity-80">MHz</span>
+                </div>
+
+                <div class="flex justify-between items-center text-[10px] font-bold border-t border-orange-950/20 pt-1 opacity-75">
+                    <span id="lcd-peers-count">1 OPERATOR ONLINE</span>
+                    <span class="font-mono">SQL-ON · VOL 80%</span>
+                </div>
+            </div>
+
+            <!-- Glowing Light Indicator Transceiver LED -->
+            <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <div class="flex items-center gap-2">
+                    <!-- LED indicator bead -->
+                    <div id="led-indicator" class="w-3.5 h-3.5 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)] transition-all"></div>
+                    <span class="text-xs font-bold text-slate-400 font-mono uppercase" id="panel-status-desc">STANDBY (SALURAN BERSIH)</span>
+                </div>
+                <button onclick="toggleMute()" class="p-1 px-3 text-[10px] bg-slate-800 border border-slate-700 rounded-lg font-mono flex items-center gap-1">
+                    <i data-lucide="volume-2" class="w-3.5 h-3.5 text-slate-400" id="mute-ico"></i>
+                    <span id="mute-text">Mute ON</span>
+                </button>
+            </div>
+
+            <!-- Oscilloscope waveform tracing screens -->
+            <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+                <div class="flex justify-between text-[10px] text-slate-500 font-mono px-1 border-b border-slate-900 pb-1 mb-1">
+                    <span>SPEKTRAL ANALISER CRT-V12</span>
+                    <span class="text-green-500 animate-pulse">● LIVE TRACE</span>
+                </div>
+                <canvas id="scopeCanvas" width="400" height="90" class="w-full h-24 bg-slate-950 rounded"></canvas>
+            </div>
+
+            <!-- PUSH TO TALK (PTT) HEAVY-DUTY TACTILE TRIGGER ACTION -->
+            <div class="relative flex flex-col items-center justify-center py-4">
+                <button id="ptt-btn" 
+                        class="w-40 h-40 rounded-full bg-gradient-to-b from-red-600 via-red-500 to-red-600 hover:from-red-500 hover:to-red-700 text-slate-950 border-[6px] border-slate-950 shadow-2xl flex flex-col items-center justify-center select-none active:scale-95 duration-75 cursor-pointer touch-none relative"
+                        style="box-shadow: 0 10px 25px -5px rgba(220, 38, 38, 0.4);">
+                    <div class="absolute inset-2 border border-white/20 rounded-full border-dashed animate-spin" style="animation-duration: 15s;"></div>
+                    <i data-lucide="mic" class="w-12 h-12 mb-1 drop-shadow-md text-slate-950"></i>
+                    <span class="font-extrabold text-sm tracking-widest uppercase text-slate-950">PRESS PTT</span>
+                </button>
+                <span class="text-[10px] text-slate-500 font-mono tracking-wider text-center mt-3">TEKAN & TAHAN TOMBOL ATAU TOMBOL [SPACEBAR] UNTUK MEMILIKI JALUR BICARA</span>
+            </div>
+
+            <!-- Disconnection action toolbar -->
+            <div class="grid grid-cols-2 gap-3 mt-4 border-t border-slate-800 pt-4">
+                <button onclick="handleDisconnect()" class="w-full bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-400 py-2 px-3 text-xs rounded-xl flex items-center justify-center gap-1 font-semibold transition-all cursor-pointer">
+                    <i data-lucide="wifi-off" class="w-4 h-4"></i>
+                    Putus Frekuensi
+                </button>
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-2 flex items-center justify-center">
+                    <span class="text-[11px] font-mono font-semibold" id="peers-list text-slate-400">OPERATOR: <span id="peer-names-indicator">Mandiri</span></span>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Dynamic Hidden Multi-RTC Audio Playbacks -->
+    <div id="audio-container"></div>
+
+    <script>
+        let ws;
+        let localStream;
+        let myId = Math.random().toString(36).substring(2, 9);
+        let myName = "User-" + myId.substring(0, 4).toUpperCase();
+        let targetRoomId = "saluran-utama";
+        let state = "standby"; // standby, talking, listening
+        
+        // RTCPeerConnections mappings for MESH networking
+        const peerConnections = new Map();
+        
+        // Web Audio synthetics
+        let audioCtx;
+        let analyser;
+        let localStreamSource;
+        let animationFrameId;
+
+        document.getElementById('username-input').value = myName;
+
+        // Dynamic Frequency based on text hash
+        function updateFrequency(text) {
+            let hash = 0;
+            for (let i = 0; i < text.length; i++) {
+                hash = text.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            const baseFreq = 430.000;
+            const additional = Math.abs(hash % 16000) / 1000;
+            return (baseFreq + additional).toFixed(3);
+        }
+
+        async function connectChannel() {
+            const rxRoom = document.getElementById('roomId-input').value.trim();
+            const rxName = document.getElementById('username-input').value.trim();
+            if(!rxRoom || !rxName) return alert("Pita saluran & sandi wajib diisi!");
+            
+            targetRoomId = rxRoom.toLowerCase();
+            myName = rxName;
+
+            // Request Mic input
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
+                // mute immediately (Walkie-talkie half-duplex)
+                localStream.getAudioTracks().forEach(t => t.enabled = false);
+            } catch(e) {
+                return alert("Gagal mengaktifkan mikrofon. Pastikan Anda memberikan hak akses.");
+            }
+
+            const setupPanel = document.getElementById('setup-panel');
+            const htPanel = document.getElementById('ht-panel');
+            setupPanel.classList.add('hidden');
+            htPanel.classList.remove('hidden');
+
+            // Update LCD Panels
+            document.getElementById('lcd-room-id').innerText = targetRoomId.toUpperCase();
+            document.getElementById('lcd-frequency').innerText = updateFrequency(targetRoomId);
+
+            // Hubungi server WebSocket lokal (Atau gunakan server host Anda sendiri)
+            const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+            const wsHost = window.location.host || "localhost:3000";
+            ws = new WebSocket(wsProtocol + "//" + wsHost + "/ws");
+
+            ws.onopen = () => {
+                ws.send(JSON.stringify({
+                    type: "join",
+                    roomId: targetRoomId,
+                    userId: myId,
+                    username: myName
+                }));
+            };
+
+            ws.onmessage = async (event) => {
+                const packet = JSON.parse(event.data);
+                await handleSignaling(packet);
+            };
+
+            ws.onclose = () => {
+                handleDisconnect();
+            };
+
+            ws.onerror = (e) => {
+                console.error("Signaling error:", e);
+                handleDisconnect();
+            };
+
+            // Setup Oscilloscope Visualizer
+            setupScope();
+        }
+
+        async function handleSignaling(packet) {
+            const { type, senderId, senderName, payload, users } = packet;
+
+            switch(type) {
+                case "joined":
+                    document.getElementById('panel-status-desc').innerText = "STANDBY (SALURAN BERSIH)";
+                    updateLCDStatus("READY");
+                    updatePeersCount((users ? users.length : 1));
+                    setLedColor("green");
+                    
+                    if(users) {
+                        const others = users.filter(u => u.userId !== myId).map(u => u.username).join(", ");
+                        document.getElementById('peer-names-indicator').innerText = others || "Monitor Tunggal";
+                    }
+                    break;
+
+                case "user-joined":
+                    updatePeersCount(packet.count);
+                    document.getElementById('panel-status-desc').innerText = "OPERATOR " + senderName + " SALURAN DIBUKA";
+                    break;
+
+                case "user-left":
+                    updatePeersCount(packet.count || 1);
+                    const pc = peerConnections.get(senderId);
+                    if(pc) {
+                        pc.close();
+                        peerConnections.delete(senderId);
+                    }
+                    break;
+
+                case "peer-needs-connection":
+                    if(packet.peerId === myId) return;
+                    console.log("Setting up RTC link down with peer:", packet.peerName);
+                    
+                    const pcLink = createPeerConnection(packet.peerId, packet.peerName);
+                    if(packet.initiator) {
+                        const offer = await pcLink.createOffer();
+                        await pcLink.setLocalDescription(offer);
+                        sendSignal("offer", { targetUserId: packet.peerId, sdp: offer });
+                    }
+                    break;
+
+                case "offer":
+                    if(payload.targetUserId !== myId) return;
+                    const pcOffer = getOrCreatePC(senderId, senderName);
+                    await pcOffer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+                    const answer = await pcOffer.createAnswer();
+                    await pcOffer.setLocalDescription(answer);
+                    sendSignal("answer", { targetUserId: senderId, sdp: answer });
+                    break;
+
+                case "answer":
+                    if(payload.targetUserId !== myId) return;
+                    const pcAnswer = peerConnections.get(senderId);
+                    if(pcAnswer) {
+                        await pcAnswer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+                    }
+                    break;
+
+                case "candidate":
+                    if(payload.targetUserId !== myId) return;
+                    const pcCandidate = peerConnections.get(senderId);
+                    if(pcCandidate && payload.candidate) {
+                        await pcCandidate.addIceCandidate(new RTCIceCandidate(payload.candidate));
+                    }
+                    break;
+
+                case "ptt-state":
+                    if(payload.isTalking) {
+                        state = "listening";
+                        setLedColor("amber");
+                        updateLCDStatus("RX TALK");
+                        document.getElementById('panel-status-desc').innerText = "MENDENGARKAN: " + senderName.toUpperCase();
+                        playChirp(900, 1100, 0.05);
+                    } else {
+                        state = "standby";
+                        setLedColor("green");
+                        updateLCDStatus("READY");
+                        document.getElementById('panel-status-desc').innerText = "STANDBY (SALURAN BERSIH)";
+                        playSquelch();
+                    }
+                    break;
+            }
+        }
+
+        function sendSignal(type, payload) {
+            if(ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type,
+                    roomId: targetRoomId,
+                    userId: myId,
+                    username: myName,
+                    payload
+                }));
+            }
+        }
+
+        function getOrCreatePC(peerId, peerName) {
+            let pc = peerConnections.get(peerId);
+            if(!pc) pc = createPeerConnection(peerId, peerName);
+            return pc;
+        }
+
+        function createPeerConnection(peerId, peerName) {
+            const pc = new RTCPeerConnection({
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+            });
+
+            if(localStream) {
+                localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+            }
+
+            pc.onicecandidate = (e) => {
+                if(e.candidate) {
+                    sendSignal("candidate", { targetUserId: peerId, candidate: e.candidate });
+                }
+            };
+
+            pc.ontrack = (event) => {
+                const remoteStream = event.streams[0];
+                let audioNode = document.getElementById("audio-" + peerId);
+                if(!audioNode) {
+                    audioNode = document.createElement("audio");
+                    audioNode.id = "audio-" + peerId;
+                    audioNode.autoplay = true;
+                    audioNode.playsInline = true;
+                    document.getElementById('audio-container').appendChild(audioNode);
+                }
+                audioNode.srcObject = remoteStream;
+            };
+
+            peerConnections.set(peerId, pc);
+            return pc;
+        }
+
+        // Web Audio Procedural Chimes for Transceiver Roger Beeps
+        function playChirp(start, end, duration) {
+            try {
+                const ctx = getAudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.frequency.setValueAtTime(start, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(end, ctx.currentTime + duration);
+                gain.gain.setValueAtTime(0.001, ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+                osc.start(ctx.currentTime);
+                osc.stop(ctx.currentTime + duration);
+            } catch(e){}
+        }
+
+        function playSquelch() {
+            try {
+                const ctx = getAudioCtx();
+                const now = ctx.currentTime;
+                
+                // Beep 1
+                const o1 = ctx.createOscillator();
+                const g1 = ctx.createGain();
+                o1.connect(g1); g1.connect(ctx.destination);
+                o1.frequency.setValueAtTime(1100, now);
+                g1.gain.setValueAtTime(0, now); g1.gain.linearRampToValueAtTime(0.05, now+0.01);
+                g1.gain.setValueAtTime(0.05, now + 0.08); g1.gain.exponentialRampToValueAtTime(0.001, now+0.09);
+                o1.start(now); o1.stop(now+0.09);
+
+                // Beep 2
+                const o2 = ctx.createOscillator();
+                const g2 = ctx.createGain();
+                o2.connect(g2); g2.connect(ctx.destination);
+                o2.frequency.setValueAtTime(880, now + 0.08);
+                g2.gain.setValueAtTime(0, now + 0.08); g2.gain.linearRampToValueAtTime(0.05, now+0.09);
+                g2.gain.setValueAtTime(0.05, now + 0.16); g2.gain.exponentialRampToValueAtTime(0.001, now+0.17);
+                o2.start(now+0.08); o2.stop(now+0.17);
+
+                // White noise ksshh squelch
+                const bufSize = ctx.sampleRate * 0.22;
+                const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for(let i=0; i<bufSize; i++) data[i] = Math.random() * 2 - 1;
+                
+                const noise = ctx.createBufferSource();
+                noise.buffer = buf;
+                
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 950;
+                filter.Q.value = 1.5;
+
+                const noiseGain = ctx.createGain();
+                noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(ctx.destination);
+
+                const noiseTime = now + 0.16;
+                noiseGain.gain.setValueAtTime(0, noiseTime);
+                noiseGain.gain.linearRampToValueAtTime(0.12, noiseTime + 0.01);
+                noiseGain.gain.exponentialRampToValueAtTime(0.001, noiseTime + 0.21);
+
+                noise.start(noiseTime); noise.stop(noiseTime+0.25);
+            } catch(e){}
+        }
+
+        function getAudioCtx() {
+            if(!audioCtx) {
+                const AudioClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioClass();
+            }
+            return audioCtx;
+        }
+
+        // PTT event bindings
+        const pttBtn = document.getElementById('ptt-btn');
+        
+        function startTransmission(e) {
+            if(e) e.preventDefault();
+            if(state === "listening" || state === "talking" || !ws) return;
+
+            state = "talking";
+            setLedColor("red");
+            updateLCDStatus("TX ACTIVE");
+            document.getElementById('panel-status-desc').innerText = "TRANSMIT (MIKROFON AKTIF)";
+
+            if(localStream) {
+                localStream.getAudioTracks().forEach(t => t.enabled = true);
+            }
+            
+            playChirp(400, 950, 0.08);
+            sendSignal("ptt-state", { isTalking: true });
+        }
+
+        function endTransmission(e) {
+            if(e) e.preventDefault();
+            if(state !== "talking" || !ws) return;
+
+            state = "standby";
+            setLedColor("green");
+            updateLCDStatus("READY");
+            document.getElementById('panel-status-desc').innerText = "STANDBY (SALURAN BERSIH)";
+
+            if(localStream) {
+                localStream.getAudioTracks().forEach(t => t.enabled = false);
+            }
+
+            playSquelch();
+            sendSignal("ptt-state", { isTalking: false });
+        }
+
+        // Spacebar desktop bind
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                startTransmission();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                endTransmission();
+            }
+        });
+
+        // Touch triggers for mobile optimization
+        pttBtn.addEventListener('mousedown', startTransmission);
+        pttBtn.addEventListener('mouseup', endTransmission);
+        pttBtn.addEventListener('touchstart', startTransmission);
+        pttBtn.addEventListener('touchend', endTransmission);
+
+        function handleDisconnect() {
+            if(ws) ws.close();
+            peerConnections.forEach(pc => pc.close());
+            peerConnections.clear();
+            if(localStream) {
+                localStream.getTracks().forEach(t => t.stop());
+                localStream = null;
+            }
+            
+            document.getElementById('audio-container').innerHTML = "";
+            document.getElementById('ht-panel').classList.add('hidden');
+            document.getElementById('setup-panel').classList.remove('hidden');
+
+            state = "standby";
+            setLedColor("black");
+            if(animationFrameId) cancelAnimationFrame(animationFrameId);
+        }
+
+        // Scope visualization rendering
+        function setupScope() {
+            const canvas = document.getElementById('scopeCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            if(localStream && getAudioCtx()) {
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 128;
+                try {
+                    localStreamSource = audioCtx.createMediaStreamSource(localStream);
+                    localStreamSource.connect(analyser);
+                } catch(e){}
+            }
+
+            const bufferLength = analyser ? analyser.frequencyBinCount : 64;
+            const dataArray = new Uint8Array(bufferLength);
+
+            function draw() {
+                animationFrameId = requestAnimationFrame(draw);
+                
+                if(analyser && (state === "talking" || state === "listening")) {
+                    analyser.getByteTimeDomainData(dataArray);
+                } else {
+                    for(let i=0; i<bufferLength; i++) {
+                        dataArray[i] = 128 + Math.sin(i * 0.15 + Date.now() * 0.01) * 3;
+                    }
+                }
+
+                ctx.fillStyle = "rgba(12, 18, 12, 0.4)";
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.strokeStyle = "rgba(34, 197, 94, 0.08)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, height/2);
+                ctx.lineTo(width, height/2);
+                ctx.stroke();
+
+                ctx.lineWidth = 2.5;
+                if(state === "talking") {
+                    ctx.strokeStyle = "#ef4444";
+                } else if(state === "listening") {
+                    ctx.strokeStyle = "#f59e0b";
+                } else {
+                    ctx.strokeStyle = "#10b981";
+                }
+
+                ctx.beginPath();
+                const sliceWidth = width / bufferLength;
+                let x = 0;
+
+                for(let i=0; i<bufferLength; i++) {
+                    const v = dataArray[i] / 128.0;
+                    let y = (v * height) / 2;
+                    if(state === "talking") {
+                        y += (Math.random() - 0.5) * 3;
+                    }
+                    if(i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                    x += sliceWidth;
+                }
+                ctx.lineTo(width, height/2);
+                ctx.stroke();
+            }
+            draw();
+        }
+
+        // Auxiliary LCD controls
+        function updatePeersCount(count) {
+            document.getElementById('lcd-peers-count').innerText = count + " OPERATOR ONLINE";
+        }
+        function updateLCDStatus(txt) {
+            document.getElementById('lcd-status-text').innerText = txt;
+        }
+        function setLedColor(mode) {
+            const led = document.getElementById('led-indicator');
+            led.className = "w-3.5 h-3.5 rounded-full transition-all ";
+            if(mode === "green") {
+                led.classList.add("bg-green-500", "shadow-[0_0_8px_rgba(34,197,94,0.6)]");
+            } else if(mode === "red") {
+                led.classList.add("bg-red-500", "shadow-[0_0_8px_rgba(239,68,68,0.6)]");
+            } else if(mode === "amber") {
+                led.classList.add("bg-amber-500", "shadow-[0_0_8px_rgba(245,158,11,0.6)]");
+            } else {
+                led.classList.add("bg-slate-800");
+            }
+        }
+
+        let muted = false;
+        function toggleMute() {
+            muted = !muted;
+            document.getElementById('mute-text').innerText = muted ? "Speaker OFF" : "Speaker ON";
+            
+            const audios = document.querySelectorAll('#audio-container audio');
+            audios.forEach(a => a.muted = muted);
+            
+            const muteIco = document.getElementById('mute-ico');
+            if(muted) {
+                muteIco.setAttribute('data-lucide', 'volume-x');
+            } else {
+                muteIco.setAttribute('data-lucide', 'volume-2');
+            }
+            lucide.createIcons();
+        }
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
